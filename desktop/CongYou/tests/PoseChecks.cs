@@ -14,29 +14,29 @@ namespace CongYou {
 
         public static void Run() {
             var directory = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "pose-assets");
+            PoseCuts(directory);
             using (var display = new PoseDisplay(directory))
             using (var still = new Bitmap(640,480))
             using (var render = new Bitmap(800,600))
             using (var graphics = Graphics.FromImage(render)) {
-                var actions = new[] { "hands-up","arms-out","wave","arms-crossed","hand-on-chin" };
-                var captions = new[] { "我投降","我宣布个事","嗨，看到我了吗","这事我不同意","让我想想" };
-                for (int i = 0; i < actions.Length; i++) {
-                    Assert(display.Show(display.Ticket(false),actions[i],still,true,i,false) &&
-                        display.HasStill && display.Caption == captions[i], "caption and still for " + actions[i]);
-                    display.DrawMeme(graphics,new Rectangle(430,20,320,180),i);
-                }
-                display.Advance(5.1);
-                Assert(!display.HasStill && display.HasMeme,"one-second still returns to the meme");
+                Assert(display.Show(display.Ticket(false),"hand-on-chin",still,true,0,false) &&
+                    display.HasStill && !display.HasCut && display.Caption == "让我想想","chin caption and optional still");
+                display.DrawMeme(graphics,new Rectangle(430,20,320,180),0);
+                display.Advance(1);
+                Assert(!display.HasStill && display.HasMeme,"one-second still returns to the chin meme");
+                display.Advance(10);
+                Assert(display.HasMeme,"chin meme retains its existing lifetime");
                 int beforeOriginal = display.Ticket(false);
                 display.BeginOriginal();
                 Assert(!display.HasMeme && !display.HasStill,"an original cut clears the meme and still");
                 Assert(!display.Show(beforeOriginal,"hands-up",still,true,6,true) &&
                     !display.Show(display.Ticket(true),"arms-out",still,true,6,true),
                     "delayed results cannot surface during or after the original cut");
-                Assert(display.Show(display.Ticket(false),"wave",null,true,7,true) &&
-                    !display.HasStill && display.HasMeme,"new meme accepted after the cut, with capture-failure fallback");
-                Assert(display.Show(display.Ticket(false),"arms-crossed",still,false,8,false) &&
-                    !display.HasStill && display.Caption == captions[3], "freeze is optional and new memes replace the old ones");
+                Assert(display.Show(display.Ticket(false),"wave",null,true,7,true) && display.HasCut,
+                    "new cut accepted after the original, with capture-failure fallback");
+                display.DrawMeme(graphics,new Rectangle(430,20,320,180),8);
+                Assert(display.Show(display.Ticket(false),"hand-on-chin",still,false,8,false) &&
+                    !display.HasStill && !display.HasCut && display.Caption == "让我想想", "chin replaces the cut with freeze disabled");
                 var point = new PosePoint { x=.25f,y=.75f,visibility=1 };
                 var bounds = new Rectangle(40,60,640,480);
                 var pixel = PoseDisplay.Project(point,bounds);
@@ -58,6 +58,52 @@ namespace CongYou {
                     shortcuts.All(item => !item.Checked),"pose controls stay in status menu and default off");
             }
             NativeEngine();
+        }
+
+        static int RenderCut(PoseDisplay display, Bitmap render, Graphics graphics, Rectangle inset, double time) {
+            graphics.Clear(Color.HotPink);
+            display.DrawMeme(graphics,inset,time);
+            int hash=17;
+            for (int y=inset.Top;y<inset.Bottom;y+=3)
+                for (int x=inset.Left;x<inset.Right;x+=3)
+                    hash=unchecked(hash*31+render.GetPixel(x,y).ToArgb());
+            return hash;
+        }
+
+        static void PoseCuts(string directory) {
+            var inset=new Rectangle(20,20,320,180);
+            using (var display=new PoseDisplay(directory))
+            using (var render=new Bitmap(360,220))
+            using (var graphics=Graphics.FromImage(render)) {
+                var impacts=new System.Collections.Generic.HashSet<int>();
+                foreach (var action in new[] { "hands-up","arms-out","wave","arms-crossed" }) {
+                    using (var camera=new Bitmap(640,480)) {
+                        using (var source=Graphics.FromImage(camera)) source.Clear(Color.CornflowerBlue);
+                        Assert(display.Show(display.Ticket(false),action,camera,false,10,true) &&
+                            display.HasCut && !display.HasStill,"automatic camera cut for "+action);
+                        int setup=RenderCut(display,render,graphics,inset,10);
+                        Assert(render.GetPixel(35,80).ToArgb()==Color.CornflowerBlue.ToArgb() &&
+                            render.GetPixel(19,80).ToArgb()==Color.HotPink.ToArgb(),"camera shot stays inside inset");
+                        int impact=RenderCut(display,render,graphics,inset,11.2);
+                        int end=RenderCut(display,render,graphics,inset,12.2);
+                        Assert(setup!=impact && impact!=end && setup!=end && impacts.Add(impact),
+                            "distinct setup, impact and payoff for "+action);
+                        if(action=="wave") Assert(RenderCut(display,render,graphics,inset,10.8)!=impact,
+                            "wave echoes build over successive beats");
+                        display.Advance(13.64);
+                        Assert(display.HasCut,"cut stays up through its final caption");
+                        display.Advance(13.65);
+                        Assert(!display.HasMeme,"cut returns to idle at its duration");
+                        display.Show(display.Ticket(false),action,camera,true,20,false);
+                        Assert(RenderCut(display,render,graphics,inset,20)==end &&
+                            RenderCut(display,render,graphics,inset,21.2)==end,"reduced motion holds the payoff");
+                    }
+                    Assert(RenderCut(display,render,graphics,inset,22.2)==RenderCut(display,render,graphics,inset,20),
+                        "cut owns its camera frame after the snapshot is disposed");
+                }
+                display.BeginOriginal();
+                Assert(!display.HasCut,"an original cut preempts a pose cut");
+            }
         }
 
         static void NativeEngine() {

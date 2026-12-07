@@ -188,8 +188,14 @@ namespace CongYou {
                     if(id!=generation || Now-time>.45) return;
                     poseDisplay.Points=result.points;
                     if(result.points==null || result.points.Length==0) poseDisplay.ClearStill();
-                    if(result.action!=null) poseDisplay.Show(ticket,result.action,snapshot,freezeToggle.Checked,Now,
-                        freezeToggle.Checked && PoseDisplay.AnimationsEnabled());
+                    if(result.action!=null) {
+                        bool hadCut=poseDisplay.HasCut;
+                        bool animate=PoseDisplay.AnimationsEnabled();
+                        if(poseDisplay.Show(ticket,result.action,snapshot,freezeToggle.Checked,Now,animate) && !mute.Checked) {
+                            if(poseDisplay.HasCut && animate) audio.PlayPose(result.action);
+                            else if(hadCut) audio.Stop();
+                        }
+                    }
                     screen.Invalidate();
                 }
             } catch(Exception error) {

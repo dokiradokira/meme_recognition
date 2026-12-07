@@ -22,12 +22,14 @@ namespace CongYou {
         readonly Dictionary<string, MemeAsset> assets;
         string caption, stillCaption;
         Bitmap art, still;
+        PoseCut cut;
         double stillSince;
         bool animate;
         int epoch;
 
         public PosePoint[] Points { get; set; }
-        public bool HasMeme { get { return caption != null; } }
+        public bool HasMeme { get { return HasCut || caption != null; } }
+        public bool HasCut { get { return cut != null; } }
         public bool HasStill { get { return still != null; } }
         public string Caption { get { return caption; } }
 
@@ -50,8 +52,15 @@ namespace CongYou {
         }
 
         public bool Show(int ticket, string action, Bitmap frame, bool freeze, double time, bool animate) {
+            if (ticket != epoch || action == null) return false;
+            PoseScript script;
+            if (PoseScript.Scripts.TryGetValue(action, out script)) {
+                ClearEffect();
+                cut = new PoseCut(script, frame, time, animate);
+                return true;
+            }
             MemeAsset asset;
-            if (ticket != epoch || action == null || !assets.TryGetValue(action, out asset)) return false;
+            if (!assets.TryGetValue(action, out asset)) return false;
             ClearEffect();
             caption = asset.caption;
             stillCaption = asset.freezeCaption;
@@ -72,6 +81,7 @@ namespace CongYou {
         }
 
         public void Advance(double time) {
+            if (HasCut && time >= cut.Start + PoseScript.Duration) ClearEffect();
             if (HasStill && time - stillSince >= 1) ClearStill();
         }
 
@@ -81,6 +91,8 @@ namespace CongYou {
         }
 
         void ClearEffect() {
+            if (cut != null) cut.Dispose();
+            cut = null;
             ClearStill();
             if (art != null) art.Dispose();
             art = null;
@@ -88,6 +100,10 @@ namespace CongYou {
         }
 
         public void DrawMeme(Graphics graphics, Rectangle inset, double time) {
+            if (HasCut) {
+                cut.Draw(graphics, inset, time);
+                return;
+            }
             graphics.FillRectangle(Brushes.Black, inset);
             int textHeight = Math.Max(1, inset.Height / 4);
             var strip = new Rectangle(inset.X, inset.Bottom - textHeight, inset.Width, textHeight);
