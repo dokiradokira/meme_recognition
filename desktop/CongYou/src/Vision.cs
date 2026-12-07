@@ -82,12 +82,15 @@ namespace CongYou {
         }
     }
     internal sealed class Signals {
-        public bool Mask, Contact, Rising, Bare;
+        public bool Mask, Contact, Rising, Bare, Container, ContainerAtMouth;
     }
     internal sealed class Features {
         Sample previous;
         Rectangle oldFace;
         Color[] bareMouth;
+        RectangleF lastContainer;
+        double containerAt=-1;
+        bool containerRising;
         static Color[] Grid(Sample s,Rectangle f,double x0,double x1,double y0,double y1) {
             var colors=new Color[25];
             for(int y=0;y<5;y++) for(int x=0;x<5;x++)
@@ -105,7 +108,27 @@ namespace CongYou {
                 Rectangle.Intersect(f,oldFace).Height>Math.Min(f.Height,oldFace.Height)*.48 &&
                 s.EyeDifference(f,previous,oldFace)<41;
         }
-        public Signals Measure(Sample s,Rectangle f) {
+        void MeasureContainer(Sample s, Rectangle f, DrinkFrame frame, double time, Signals signal) {
+            if(frame==null || frame.Time>time || time-frame.Time>.35) return;
+            var container=frame.Boxes.Select(box=>new RectangleF(
+                (box.x*Sample.Width-f.X)/f.Width,(box.y*s.Height-f.Y)/f.Height,
+                box.width*Sample.Width/f.Width,box.height*s.Height/f.Height))
+                .Where(box=>box.Width>=.13 && box.Height>=.18 && box.Top>=.42 && box.Top<=1.65 &&
+                    Math.Abs(box.Left+box.Width/2-.5)<=.38)
+                .OrderBy(box=>Math.Abs(box.Left+box.Width/2-.5)).FirstOrDefault();
+            signal.Container=container.Width>0;
+            signal.ContainerAtMouth=signal.Container && container.Top<=.85 &&
+                container.Bottom>=.68 && container.Left<.66 && container.Right>.34;
+            if(frame.Time!=containerAt) {
+                containerRising=signal.Container && lastContainer.Width>0 && frame.Time-containerAt<=.46 &&
+                    Math.Abs(lastContainer.Left+lastContainer.Width/2-container.Left-container.Width/2)<=.35 &&
+                    lastContainer.Top-container.Top>=.055;
+                lastContainer=container;
+                containerAt=frame.Time;
+            }
+            signal.Rising=containerRising;
+        }
+        public Signals Measure(Sample s,Rectangle f,DrinkFrame containers,double time) {
             var forehead=Grid(s,f,.32,.68,.11,.24);
             var temples=Grid(s,f,.12,.27,.37,.47).Concat(Grid(s,f,.73,.88,.37,.47));
             var skinPoints=forehead.Concat(temples).ToArray();
@@ -120,23 +143,7 @@ namespace CongYou {
             int changed=bareMouth==null?0:mouth.Where((c,i)=>Sample.Difference(c,bareMouth[i])>32).Count();
             signal.Contact=odd>=13 || changed>=14;
             signal.Bare=odd<=10 && left<15 && right<15 && changed<=10;
-            if(previous!=null) {
-                int moving=0,rising=0;
-                for(int y=0;y<4;y++) for(int x=0;x<8;x++) {
-                    double fx=.04+x*.13,fy=.92+y*.13;
-                    var color=s.At(f,fx,fy);
-                    double change=Sample.Difference(color,previous.At(oldFace,fx,fy));
-                    if(change<=24) continue;
-                    moving++;
-                    // Look below the changed patch in the older frame for the same moving surface.
-                    for(int dy=1;dy<=4;dy++) {
-                        double oldY=fy+dy*.105;
-                        double match=Sample.Difference(color,previous.At(oldFace,fx,oldY));
-                        if(match<change*.65 && match<30) { rising++; break; }
-                    }
-                }
-                signal.Rising=moving>=5 && rising>=3;
-            }
+            MeasureContainer(s,f,containers,time,signal);
             if(signal.Bare) bareMouth=mouth;
             previous=s; oldFace=f;
             return signal;

@@ -20,15 +20,16 @@ namespace CongYou {
                 }
                 if(now-bareSince>=.32) { drinkArmed=true; }
             } else bareSince=-1;
-            if(s.Rising && drinkArmed && contactSince<0) lastLift=now;
+            if(!s.Container) lastLift=-100;
+            if(s.Container && s.Rising && drinkArmed && contactSince<0) lastLift=now;
+            bool drinkingContact=s.ContainerAtMouth && s.Contact && !s.Mask;
             // Broad coverage on both cheeks looks like putting on a mask. Give that state time to settle.
-            if(s.Mask) contactSince=-1;
-            if(s.Contact && !s.Mask && drinkArmed && !maskArmed && now-lastLift<1.05 && contactSince<0) contactSince=now;
+            if(!drinkingContact) contactSince=-1;
+            if(drinkingContact && drinkArmed && !maskArmed && now-lastLift<1.05 && contactSince<0) contactSince=now;
             if(contactSince>=0) {
-                if(s.Contact && now-contactSince>=.32) {
+                if(now-contactSince>=.32) {
                     var shot=now; Reset(); return new Trigger(Effect.Drink,shot,now);
                 }
-                if(!s.Contact) contactSince=-1;
             }
             if(s.Mask) {
                 if(maskSince<0) maskSince=now;

@@ -67,7 +67,10 @@ namespace CongYou {
     }
     internal sealed class MainForm : Form {
         readonly ComboBox cameras=new ComboBox { DropDownStyle=ComboBoxStyle.DropDownList,Width=205 };
-        readonly Button toggle=new Button { Text="開啟鏡頭",AutoSize=true };
+        readonly Button toggle=new Button {
+            Text="開啟鏡頭", AutoSize=true, UseVisualStyleBackColor=false,
+            FlatStyle=FlatStyle.Flat, BackColor=Color.FromArgb(222,244,143), ForeColor=Color.FromArgb(24,32,18)
+        };
         readonly CheckBox mute=new CheckBox { Text="靜音",AutoSize=true,ForeColor=Color.White };
         readonly Label status=new Label { AutoEllipsis=true,Dock=DockStyle.Bottom,Height=34,Padding=new Padding(12,6,0,0),ForeColor=Color.Gainsboro };
         readonly ScreenView screen=new ScreenView();
@@ -79,6 +82,7 @@ namespace CongYou {
         FaceLocator locator;
         Session session;
         IPoseBackend poseBackend;
+        DrinkFrame drinkFrame;
         PoseDisplay poseDisplay;
         readonly ToolStripMenuItem skeletonToggle=new ToolStripMenuItem("顯示骨架") { CheckOnClick=true, ShortcutKeys=Keys.F2 };
         readonly ToolStripMenuItem freezeToggle=new ToolStripMenuItem("本人定格") { CheckOnClick=true, ShortcutKeys=Keys.F3 };
@@ -148,6 +152,7 @@ namespace CongYou {
         void Stop(string message) {
             generation++; clock.Stop(); analyzing=false; audio.Stop();
             poseReady=poseBusy=poseFailed=false;
+            drinkFrame=null;
             if(poseBackend!=null) { poseBackend.Dispose(); poseBackend=null; }
             if(poseDisplay!=null) { poseDisplay.Dispose(); poseDisplay=null; }
             screen.Pose=null;
@@ -173,6 +178,7 @@ namespace CongYou {
         void DisablePose(Exception error) {
             Trace.WriteLine(error);
             poseReady=false; poseFailed=true;
+            drinkFrame=null;
             if(poseBackend!=null) { poseBackend.Dispose(); poseBackend=null; }
             poseDisplay.Dispose();
             screen.Invalidate();
@@ -186,6 +192,7 @@ namespace CongYou {
                 using(var snapshot=(Bitmap)frame.Clone()) {
                     var result=await poseBackend.Analyze(snapshot,time);
                     if(id!=generation || Now-time>.45) return;
+                    if(result.drinks!=null) drinkFrame=new DrinkFrame(time,result.drinks);
                     poseDisplay.Points=result.points;
                     if(result.points==null || result.points.Length==0) poseDisplay.ClearStill();
                     if(result.action!=null) {
@@ -228,7 +235,7 @@ namespace CongYou {
                         var sample=new Sample(snapshot);
                         var face=await locator.Locate(sample,time);
                         if(id!=generation || Now-time>.45) return;
-                        var effect=session.Observe(snapshot,sample,face,time);
+                        var effect=session.Observe(snapshot,sample,face,time,drinkFrame);
                         if(effect!=Effect.None) {
                             if(poseDisplay!=null) poseDisplay.BeginOriginal();
                             if(!mute.Checked) audio.Play(effect);

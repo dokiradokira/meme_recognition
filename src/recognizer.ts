@@ -47,6 +47,8 @@ function normalize(points: Landmark[], width: number, height: number) {
   };
   const mouthLeft = at(9);
   const mouthRight = at(10);
+  const head = at(0);
+  const corner = mouthLeft ?? mouthRight;
   const arm = (shoulder: Point, elbow: number, wrist: number, index: number, pinky: number): Arm => {
     const finger = at(index);
     const outerFinger = at(pinky);
@@ -58,8 +60,10 @@ function normalize(points: Landmark[], width: number, height: number) {
     };
   };
   return {
-    head: at(0),
-    mouth: mouthLeft && mouthRight ? midpoint(mouthLeft, mouthRight) : undefined,
+    head,
+    mouth: mouthLeft && mouthRight ? midpoint(mouthLeft, mouthRight)
+      : head && { x: head.x, y: corner?.y ?? head.y + 0.16 },
+    estimatedMouth: !corner,
     arms: [arm(left, 13, 15, 19, 17), arm(right, 14, 16, 20, 18)] as const,
   };
 }
@@ -84,18 +88,19 @@ function crosses(arm: Arm, other: Arm) {
   return elbow ? (wrist.x - elbow.x) * side >= 0.35 : undefined;
 }
 
-function touchesChin({ shoulder, elbow, wrist, hand }: Arm, nose: Point, mouth: Point) {
+function touchesChin({ shoulder, elbow, wrist, hand }: Arm, nose: Point, mouth: Point, estimatedMouth: boolean) {
   if (!wrist) return undefined;
   const chinDepth = mouth.y - nose.y;
   if (chinDepth < 0.04 || chinDepth > 0.28) return false;
   const contact = hand ?? wrist;
   // Shoulders set the scale. The nose-to-mouth distance estimates the chin's height.
-  if (Math.abs(wrist.x - mouth.x) > 0.38 || wrist.y < mouth.y + 0.04 ||
-      wrist.y > mouth.y + chinDepth + 0.35 || Math.abs(contact.x - mouth.x) > 0.24 ||
-      contact.y < mouth.y + 0.03 || contact.y > mouth.y + chinDepth + 0.17) return false;
+  if (Math.abs(wrist.x - mouth.x) > 0.49 || wrist.y < mouth.y + 0.04 ||
+      wrist.y > mouth.y + chinDepth + 0.42 || Math.abs(contact.x - mouth.x) > 0.32 ||
+      contact.y < mouth.y + (estimatedMouth ? 0.08 : 0.03) ||
+      contact.y > mouth.y + chinDepth + 0.22) return false;
   if (!elbow) return undefined;
   const length = distance(shoulder, elbow) + distance(elbow, wrist);
-  return elbow.y - wrist.y >= 0.25 && distance(shoulder, wrist) <= length * 0.86;
+  return elbow.y - wrist.y >= 0.18 && distance(shoulder, wrist) <= length * 0.90;
 }
 
 function armsRaised(arms: readonly Arm[]) {
@@ -164,8 +169,10 @@ export class Recognizer {
     this.lastTime = time;
 
     const pose = normalize(points, width, height);
-    const chinHands = pose?.head && pose.mouth
-      ? [touchesChin(pose.arms[0], pose.head, pose.mouth), touchesChin(pose.arms[1], pose.head, pose.mouth)]
+    const nose = pose?.head;
+    const mouth = pose?.mouth;
+    const chinHands = pose && nose && mouth
+      ? pose.arms.map((arm) => touchesChin(arm, nose, mouth, pose.estimatedMouth))
       : undefined;
     const chinHand = chinHands?.indexOf(true) ?? -1;
     const matches = new Map<Action, boolean | undefined>();

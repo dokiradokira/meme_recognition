@@ -53,6 +53,9 @@ namespace CongYou {
                 Assert(bar.Controls.Count == 4 && bar.Controls[1] is ComboBox &&
                     bar.Controls[2].Text == "開啟鏡頭" && bar.Controls[3].Text == "靜音",
                     "original toolbar and control order");
+                var toggle = (Button)bar.Controls[2];
+                Assert(!toggle.UseVisualStyleBackColor && toggle.BackColor.GetBrightness() > .65 &&
+                    toggle.ForeColor.GetBrightness() < .25, "camera button has explicit high contrast");
                 var shortcuts = status.ContextMenuStrip.Items.OfType<ToolStripMenuItem>().ToArray();
                 Assert(shortcuts.Select(item => item.ShortcutKeys).SequenceEqual(new[] { Keys.F2,Keys.F3 }) &&
                     shortcuts.All(item => !item.Checked),"pose controls stay in status menu and default off");
@@ -124,6 +127,16 @@ namespace CongYou {
                                 Console.WriteLine("Pose inference: {0:F1} ms, cumulative JPEG round trips: {1:F1} ms",
                                     result.inferenceMs,clock.Elapsed.TotalMilliseconds);
                             }
+                            bool scanned = false;
+                            for(int i=3;i<28 && !scanned;i++) {
+                                await System.Threading.Tasks.Task.Delay(100);
+                                var result = await backend.Analyze(blank,i*.16);
+                                if(result.drinks!=null) {
+                                    Assert(result.drinks.Length==0,"real object model finds no drink container on a blank frame");
+                                    scanned=true;
+                                }
+                            }
+                            Assert(scanned,"real object model loaded in the desktop package");
                         }
                     } catch (Exception error) { failure=error; }
                     finally { if (!form.IsDisposed) form.Close(); }

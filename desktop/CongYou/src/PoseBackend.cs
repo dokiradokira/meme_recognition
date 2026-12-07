@@ -28,6 +28,20 @@ namespace CongYou {
         public int id { get; set; }
         public double inferenceMs { get; set; }
         public PosePoint[] points { get; set; }
+        public DrinkBox[] drinks { get; set; }
+    }
+
+    internal sealed class DrinkBox {
+        public float x { get; set; }
+        public float y { get; set; }
+        public float width { get; set; }
+        public float height { get; set; }
+    }
+
+    internal sealed class DrinkFrame {
+        public readonly double Time;
+        public readonly DrinkBox[] Boxes;
+        public DrinkFrame(double time, DrinkBox[] boxes) { Time=time; Boxes=boxes; }
     }
 
     internal sealed class WebPoseBackend : IPoseBackend {

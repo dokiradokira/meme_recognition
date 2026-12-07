@@ -27,12 +27,12 @@ namespace CongYou {
                     now-last<.35 && !heldContainer && maskSince>=0 && last-maskSince>=.72,last);
             }
         }
-        public Effect Observe(Bitmap image,Sample sample,Rectangle face,double time) {
+        public Effect Observe(Bitmap image,Sample sample,Rectangle face,double time,DrinkFrame containers) {
             Advance(time);
             if(face.Width<24 || face.Height<24) { BreakTrack(); Hint="請一人正面入鏡；戴罩時若持續找不到臉，可在主畫面拖曳框選整張臉。"; return Effect.None; }
             if(time-last>.48 || !features.Continues(sample,face)) BreakTrack();
             last=time;
-            var signal=features.Measure(sample,face);
+            var signal=features.Measure(sample,face,containers,time);
             bareSince=signal.Bare?(bareSince<0?time:bareSince):-1;
             maskSince=signal.Mask?(maskSince<0?time:maskSince):-1;
             if(bareSince>=0 && time-bareSince>=.25) heldContainer=false;
@@ -46,6 +46,7 @@ namespace CongYou {
             }
             if(heldContainer) { Hint="等待放下容器"; return Effect.None; }
             Hint=signal.Mask?"已看到口罩區域":"檢測中";
+            if(pending!=null && pending.Kind==Effect.Drink && !signal.ContainerAtMouth) pending=null;
             var trigger=pending??gestures.Step(time,signal);
             if(trigger!=null) {
                 // A sip uses the preceding second and the next 0.9 s; the first half is ready now.

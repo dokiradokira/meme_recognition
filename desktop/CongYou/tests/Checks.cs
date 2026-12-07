@@ -29,16 +29,19 @@ namespace CongYou {
             }
             return b;
         }
-        void Feed(int n,bool mask=false,int top=-1,int x=136,bool present=true) {
+        void Feed(int n,bool mask=false,int top=-1,int x=136,bool present=true,bool detected=true,int detectedTop=-1) {
             for(int i=0;i<n;i++) using(var b=Frame(mask,top,x)) {
                 time+=.1;
-                var kind=session.Observe(b,new Sample(b),present?face:Rectangle.Empty,time);
+                var boxes=top>=0 && detected ? new[]{new DrinkBox {
+                    x=x/320f,y=(detectedTop>=0?detectedTop:top)/180f,width=32/320f,height=59/180f
+                }} : new DrinkBox[0];
+                var kind=session.Observe(b,new Sample(b),present?face:Rectangle.Empty,time,new DrinkFrame(time,boxes));
                 if(kind!=Effect.None) fired.Add(kind);
             }
         }
-        void Lift(int x=136) {
-            foreach(int top in new[]{160,143,125,109,95,84}) Feed(1,false,top,x);
-            Feed(5,false,84,x);
+        void Lift(int x=136,bool detected=true,int detectedTop=-1) {
+            foreach(int top in new[]{160,143,125,109,95,84}) Feed(1,false,top,x,detected:detected,detectedTop:detectedTop);
+            Feed(5,false,84,x,detected:detected,detectedTop:detectedTop);
         }
         void Render(double elapsed) {
             using(var b=new Bitmap(320,180)) using(var g=Graphics.FromImage(b)) {
@@ -47,6 +50,10 @@ namespace CongYou {
             }
         }
         void DrinkCheck() {
+            Feed(18); Lift(detected:false);
+            Assert(fired.Count==0,"moving mouth cover without a detected container is ignored");
+            Feed(15); Lift(detectedTop:84);
+            Assert(fired.Count==0,"stationary container does not turn a mouth cover into a drink");
             Feed(18); Lift(192);
             Assert(fired.Count==0,"container beside face");
             Feed(15); Lift();

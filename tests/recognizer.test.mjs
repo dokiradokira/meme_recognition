@@ -288,6 +288,19 @@ test('chin hold stays deduplicated during occlusion and rearms after lowering th
   assert.deepEqual(frames(recognizer, held, 1600, 2000), [{ action: 'hand-on-chin', time: 1900 }]);
 });
 
+test('chin support still works with covered mouth corners and a slightly off-center hand', () => {
+  for (const action of ['hand-on-chin', 'chin-right']) {
+    const held = pose(action);
+    held[9].visibility = held[10].visibility = 0;
+    const hand = action === 'hand-on-chin' ? [15, 17, 19] : [16, 18, 20];
+    for (const index of hand) held[index].x += (action === 'hand-on-chin' ? 20 : -20) / 640;
+    assert.deepEqual(frames(new Recognizer(), held, 0, 600), [{ action: 'hand-on-chin', time: 300 }]);
+
+    for (const index of hand.slice(1)) held[index].y = 137 / 480;
+    assert.deepEqual(frames(new Recognizer(), held, 0, 600), []);
+  }
+});
+
 test('chin rule rejects brief face passes and near-face negative examples', () => {
   for (const [label, wrist, hand] of [
     ['nose touch', [326, 127], [320, 119]],
