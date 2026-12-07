@@ -4,5 +4,10 @@ playwright-report/
 test-results/
 public/pose/
 local-memes/
+face_tracking/.venv/
+face_tracking/models/
+face_tracking/config/config.toml
+face_tracking/firmware/esp32_s3/board_config.h
+__pycache__/
 desktop/CongYou/.build/
 desktop/CongYou/dist/

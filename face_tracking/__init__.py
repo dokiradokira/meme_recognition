@@ -1,0 +1,1 @@
+"""Standalone CongYou visual tracking."""

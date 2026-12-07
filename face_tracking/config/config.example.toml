@@ -1,0 +1,42 @@
+[camera]
+# A Windows camera index or an HTTP(S) MJPEG URL.
+source = 0
+alternates = [1]
+timeout_ms = 1200
+
+[detection]
+model = "../models/blaze_face_short_range.tflite"
+confidence = 0.55
+max_target_jump = 0.65
+
+[tracking]
+alpha = 0.4
+lost_seconds = 0.8
+interval = 0.12
+
+[pan]
+minimum = 35
+maximum = 145
+initial = 90
+gain = 4
+deadband = 0.12
+max_step = 2
+direction = 1
+
+[tilt]
+minimum = 45
+maximum = 135
+initial = 90
+gain = 3
+deadband = 0.15
+max_step = 2
+direction = 1
+
+[device]
+mode = "mock"
+url = "http://192.168.1.50"
+timeout = 0.25
+retries = 1
+
+[api]
+port = 8765
