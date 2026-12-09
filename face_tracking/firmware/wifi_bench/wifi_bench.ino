@@ -37,7 +37,7 @@ void track() {
         server.send(400, "application/json", "{\"error\":\"invalid or out-of-range target\"}");
         return;
     }
-    Serial.printf("Accepted pan=%.3f tilt=%.3f\n", bench.panDeg, bench.tiltDeg);
+    // Report commands through HTTP so an unread USB serial buffer cannot delay the reply.
     sendStatus();
 }
 }
@@ -53,7 +53,6 @@ void setup() {
     server.on("/api/track", HTTP_POST, track);
     server.on("/api/stop", HTTP_POST, [] {
         bench.stop();
-        Serial.println("Stopped");
         sendStatus();
     });
     server.begin();

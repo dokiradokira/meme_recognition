@@ -21,6 +21,12 @@ Invoke-RestMethod "$benchUrl/api/stop" -Method Post -ContentType 'application/js
 
 成功时 `mode` 显示为 `wifi-bench`，设角后 `pan_deg` 回显 95，`accepted` 增加 1。`moving` 始终为 false。停止后以及超过 1 秒未收到有效指令时，`active` 恢复 false，最后接受的角度仍可读。空载角限与电脑示例配置一致，水平 35–145°，俯仰 45–135°。
 
-可把人脸追踪配置中的 `device.mode` 改为 `http`，将 `device.url` 设为该地址，视频源仍用电脑摄像头。打开追踪程序后按 E 启用，移动人脸时观察板子串口里的 `Accepted` 角度。用可信局域网验证这组接口。
+可把人脸追踪配置中的 `device.mode` 改为 `http`，将 `device.url` 设为该地址，视频源仍用电脑摄像头。打开追踪程序后按 E 启用，移动人脸时在 `/api/status` 查看 `pan_deg` 和 `accepted`。串口用于查看启动时的 IP。
+
+验证连续回包时，先关闭串口监视器和人脸追踪程序。在仓库根目录执行以下命令。用实际 IP 替换示例。测试会连续发送 60 条指令，每条限时 250 毫秒且不重试，最后核对自动停止和手动停止。只需在可信局域网运行。
+
+```powershell
+& .\face_tracking\.venv\Scripts\python.exe -m face_tracking.firmware.test_wifi_bench_http http://172.20.10.5
+```
 
 [电脑端启动与配置](../../README.md) · [通信协议](../../docs/COMMUNICATION_PROTOCOL.md)
