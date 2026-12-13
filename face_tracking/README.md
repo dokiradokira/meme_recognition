@@ -40,4 +40,4 @@ $trackingPython = "face_tracking/.venv/Scripts/python.exe"
 & $trackingPython -m face_tracking.main --mock-device 8766
 ```
 
-[项目审查](../docs/PROJECT_AUDIT.md) · [架构](docs/ARCHITECTURE.md) · [通信协议](docs/COMMUNICATION_PROTOCOL.md) · [硬件清单](docs/HARDWARE_REQUIREMENTS.md) · [开发日志](docs/DEVELOPMENT_LOG.md) · [固件](firmware/README.md)
+[项目审查](../docs/PROJECT_AUDIT.md) · [架构](docs/ARCHITECTURE.md) · [通信协议](docs/COMMUNICATION_PROTOCOL.md) · [样机硬件介绍](docs/HARDWARE_OVERVIEW.md) · [硬件清单](docs/HARDWARE_REQUIREMENTS.md) · [开发日志](docs/DEVELOPMENT_LOG.md) · [固件](firmware/README.md)
