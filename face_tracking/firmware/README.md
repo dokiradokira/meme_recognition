@@ -4,6 +4,16 @@
 
 使用 [Wi-Fi 空载测试固件](wifi_bench/README.md) 验证电脑能读取状态和发送角度。它在板上模拟角度，不依赖摄像头、舵机或 GPIO 配置。
 
+## 单舵机试转
+
+将 [单舵机测试固件](servo_bench/servo_bench.ino) 上传到 ESP32-S3。若使用原生 USB 串口，在 Arduino IDE 启用 `USB CDC On Boot`。开发板由电脑 USB 供电，SG90 由独立 5 V 电源供电，两个电源共地，舵机信号接 GPIO4。先让舵机空载并保持外接电源断开，运行串口测试检查固件能完成一次 PWM 序列。
+
+```powershell
+.\face_tracking\firmware\test_servo_bench.ps1 -Port COM5
+```
+
+接通已核对极性的舵机电源后，可重跑同一命令观察舵机是否小幅来回转动。把端口替换为实际端口，运行前关闭其他串口窗口。也可以用串口监视器以 115200 波特发送 `t`，每次发送只执行一次，完成后停止输出 PWM。
+
 ## 摄像头和双轴齐备后
 
 `esp32_s3/esp32_s3.ino` 是 Arduino-ESP32 3.x 固件框架，使用 ArduinoJson 7 和核心自带的摄像头驱动。板型确定后，在 Arduino IDE 选择对应开发板及 PSRAM 类型，把 `board_config.example.h` 复制为 `board_config.h` 并填写实际接线和网络配置。配置文件被 Git 忽略。
