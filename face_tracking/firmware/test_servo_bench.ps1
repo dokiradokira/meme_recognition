@@ -1,4 +1,7 @@
-param([Parameter(Mandatory = $true)][string]$Port)
+param(
+    [Parameter(Mandatory = $true)][string]$Port,
+    [ValidateSet('pan', 'tilt', 'both')][string]$Axis = 'both'
+)
 
 $ErrorActionPreference = 'Stop'
 $serial = [System.IO.Ports.SerialPort]::new($Port, 115200)
@@ -16,13 +19,17 @@ try {
     $serial.Open()
     Start-Sleep -Milliseconds 400
     $serial.DiscardInBuffer()
+    $idle = 'servo-bench GPIO4 pan GPIO5 tilt idle'
     $serial.Write('?')
-    Assert-SerialLine 'servo-bench GPIO4 idle'
-    $serial.Write('t')
-    Assert-SerialLine 'servo-bench started'
-    Assert-SerialLine 'servo-bench done'
-    $serial.Write('?')
-    Assert-SerialLine 'servo-bench GPIO4 idle'
+    Assert-SerialLine $idle
+    $axes = if ($Axis -eq 'both') { 'pan', 'tilt' } else { $Axis }
+    foreach ($selectedAxis in $axes) {
+        $serial.Write($selectedAxis.Substring(0, 1))
+        Assert-SerialLine "servo-bench $selectedAxis started"
+        Assert-SerialLine "servo-bench $selectedAxis done"
+        $serial.Write('?')
+        Assert-SerialLine $idle
+    }
 }
 finally {
     $serial.Dispose()
