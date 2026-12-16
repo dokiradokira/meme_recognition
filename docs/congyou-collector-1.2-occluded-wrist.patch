@@ -1,0 +1,179 @@
+diff --git a/motion.py b/motion.py
+index b283996..d54cc62 100644
+--- a/motion.py
++++ b/motion.py
+@@ -172,6 +172,44 @@ class Tracker:
+                 continue
+             if gap<matched.get(i,(1e10,))[0]:
+                 matched[i]=(gap,h)
++        # Recover a weak wrist near the head only from a real detection.
++        # Normal matches take priority, including when the wrists overlap.
++        if len(people)==1 and visible(pose[0]):
++            recovered={}
++            for i in (15,16):
++                if i in wrists or not visible(pose[i-2]):
++                    continue
++                w=pose[i]
++                score=min(w.get('visibility',1),w.get('presence',1))
++                if score<.15 or dist(points[0],points[i])>.75*width:
++                    continue
++                options=[]
++                for h in data['hands']:
++                    if len(h['points'])!=21:
++                        continue
++                    point=h['points'][0]
++                    if not (0<=point['x']<=1 and 0<=point['y']<=1):
++                        continue
++                    loc=point['x'],point['y']/aspect
++                    gap=dist(loc,points[i])
++                    other=31-i
++                    if gap>.24*width or dist(loc,points[other])<=gap+.12*width:
++                        continue
++                    if any(dist(loc,(m['points'][0]['x'],m['points'][0]['y']/aspect))<.18*width
++                           for _,m in matched.values()):
++                        continue
++                    options.append((gap,h))
++                if options:
++                    gap,h=min(options,key=lambda item:item[0])
++                    recovered[i]=dict(w,x=h['points'][0]['x'],y=h['points'][0]['y'],
++                                      visibility=.4,presence=.4)
++                    matched[i]=(gap,h)
++            if recovered:
++                pose=list(pose)
++                for i,w in recovered.items():
++                    pose[i]=w
++                    points[i]=(w['x'],w['y']/aspect)
++                wrists=sorted([*wrists,*recovered])
+         for i,(_,h) in matched.items():
+             label=classify_hand(h,aspect)
+             if label or h['confidence']>=.65 and h['shape']!='None':
+diff --git a/storage.py b/storage.py
+index f042047..438ceb0 100644
+--- a/storage.py
++++ b/storage.py
+@@ -82,7 +82,8 @@ class Store:
+         if take and take['token']==d.get('token'):
+             for target in reversed(take['rows']):
+                 if target['t']==d['time'] and target.get('handChecked') is False:
+-                    target.update(hands=row['hands'],feature=row['feature'],handChecked=True)
++                    target.update(hands=row['hands'],feature=row['feature'],
++                                  joints=row['joints'],wrists=row['wrists'],handChecked=True)
+                     break
+         return state
+ 
+diff --git a/tests/occlusion.py b/tests/occlusion.py
+new file mode 100644
+index 0000000..6344a4a
+--- /dev/null
++++ b/tests/occlusion.py
+@@ -0,0 +1,59 @@
++from check import *
++from motion import Tracker
++
++
++def scene(score=.25):
++    pose=body()[0]
++    pose[14].update(x=.64,y=.32)
++    pose[16].update(x=.59,y=.19,visibility=score,presence=score)
++    return pose
++
++
++def hand(wrist):
++    points=[dict(x=wrist['x'],y=wrist['y'],z=0)]
++    points.extend(dict(x=wrist['x']+.012*(j//4-2),y=wrist['y']-.018*(j%4+1),z=0)
++                  for j in range(20))
++    return dict(points=points,shape='None',confidence=0)
++
++
++def read(pose,hands,additional=()):
++    return Tracker().read(dict(time=1,people=[pose,*additional],hands=hands))
++
++
++p=scene()
++right=hand(p[16])
++left=hand(p[15])
++row,state=read(p,[left,right])
++assert state['wrists']==2 and set(row['hands'])=={'15','16'}
++assert len(row['hands']['16']['fingers'])==5
++assert row['joints']['16'][3]==.4
++assert read(p,[left])[1]['wrists']==1
++assert read(p,[left,left])[1]['wrists']==1
++assert read(scene(.08),[left,right])[1]['wrists']==1
++assert read(p,[left,right],[body()[0]])[1]['wrists']==1
++far=hand(dict(x=.89,y=.19))
++assert read(p,[left,far])[1]['wrists']==1
++p[14]['visibility']=0
++assert read(p,[left,right])[1]['wrists']==1
++p=scene()
++p[15],p[16]=p[16],p[15]
++p[13],p[14]=p[14],p[13]
++assert set(read(p,[left,right])[0]['hands'])=={'15','16'}
++
++with tempfile.TemporaryDirectory() as tmp:
++    store=Store(Path(tmp))
++    store.api('save',dict(name='Test',code='Test',desc='',seconds=2,repeat=1,required=2,fine=True))
++    take=store.api('begin',dict(code='Test',kind='yes'))
++    for n in range(20):
++        packet=dict(time=n/10,people=[scene()],hands=[],deferred=True,**take)
++        assert store.api('frame',packet)['wrists']==1
++        detail=dict(packet,index=0,hands=[left,right])
++        assert store.api('detail',detail)['wrists']==2
++    result=store.api('finish',take)
++    assert result['quality']['coverage']==1 and result['quality']['detail']==1
++    archive=store.api('export',{})
++    with zipfile.ZipFile(store.out/archive['file']) as z:
++        profile=json.loads(z.read('Actions/Test/Calibration/profile.json'))
++        assert profile['version']==1 and len(profile['template'][0])==8
++        assert '16' in profile['samples'][0]['frames'][0]['hands']
++print('Occlusion and export OK')
+diff --git a/web/app.mjs b/web/app.mjs
+index af85991..8b11e40 100644
+--- a/web/app.mjs
++++ b/web/app.mjs
+@@ -128,9 +128,8 @@ function closeCam(){
+ async function fingers(c,packet){
+  const {people,time,index}=packet
+  const extra=c.extra?.loaded
+- const {hands}=await c.reader.refine(c.hand,c.hi.canvas,time,people,[],true,extra)
+- const needed=[15,16].filter(i=>Math.min(people[index][i].visibility??1,people[index][i].presence??1)>=.4)
+- if(hands.length<needed.length){
++ const {hands,retries}=await c.reader.refine(c.hand,c.hi.canvas,time,people,[],true,extra)
++ if(hands.length<retries){
+   const full=await c.hand.run(c.small.canvas,time)
+   hands.push(...full)
+  }
+diff --git a/web/hands.mjs b/web/hands.mjs
+index 8421427..57e0e6f 100644
+--- a/web/hands.mjs
++++ b/web/hands.mjs
+@@ -1,6 +1,8 @@
+ // Pose and hands use identical capture timestamps. Retry missing hands at wrist scale.
+ const visible=p=>p&&Math.min(p.visibility??1,p.presence??1)>=.4
+ const distance=(a,b)=>Math.hypot((a.x-b.x)*640,(a.y-b.y)*360)
++const recoverable=(p,i,width)=>visible(p[0])&&visible(p[i-2])&&p[i]&&
++    Math.min(p[i].visibility??1,p[i].presence??1)>=.15&&distance(p[0],p[i])<=.75*width
+ export function targets(people,previous){
+     let best=Infinity,chosen=null
+     for(const p of people){
+@@ -11,10 +13,10 @@ export function targets(people,previous){
+         const score=distance(mid,{x:.5,y:.5})-(previous&&distance(previous,mid)<width*.42?11.52:0)
+         if(score>=best)continue
+         best=score
+-        chosen={mid,width,wrists:[15,16].filter(i=>visible(p[i])).map(i=>{
++        chosen={mid,width,wrists:[15,16].filter(i=>visible(p[i])||people.length===1&&recoverable(p,i,width)).map(i=>{
+             const w=p[i],tips=[p[i+2],p[i+4],p[i+6]].filter(t=>visible(t)&&distance(t,w)<.78*width)
+             const center=k=>w[k]+(tips.length ? .65*tips.reduce((s,t)=>s+t[k]-w[k],0)/tips.length:0)
+-            return {i,w,x:center('x'),y:center('y')}
++            return {i,w,weak:!visible(w),x:center('x'),y:center('y')}
+         })}
+     }
+     return chosen
+@@ -54,7 +56,7 @@ export class PalmReader{
+             const found=await (index&&extra?extra.model:model).run(c.canvas,time)
+             for(const h of found){
+                 const back=project(h,box)
+-                if(distance(back.points[0],target.w)>.42*width)continue
++                if(distance(back.points[0],target.w)>(target.weak?.24:.42)*width)continue
+                 if(fine){
+                     if(wrists.some(r=>distance(back.points[0],r.w)<distance(back.points[0],target.w)))continue
+                     if(h.points.some(p=>p.x<.01||p.x>.99||p.y<.01||p.y>.99))continue
